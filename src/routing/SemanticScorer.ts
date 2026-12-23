@@ -1,8 +1,8 @@
-import { pipeline, env, cos_sim } from '@xenova/transformers';
 import { TaskComplexity, RouteDecision } from '../types';
 
 export class SemanticScorer {
   private extractor: any = null;
+  private cosSim: ((a: number[], b: number[]) => number) | null = null;
   private isWarmingUp = false;
   private initialized = false;
 
@@ -44,6 +44,8 @@ export class SemanticScorer {
     this.isWarmingUp = true;
 
     try {
+      const { pipeline, cos_sim } = await import('@xenova/transformers');
+      this.cosSim = cos_sim;
       this.extractor = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { quantized: true });
 
       for (const anchor of this.complexAnchors) {
@@ -114,13 +116,13 @@ export class SemanticScorer {
 
     let maxComplexScore = -1;
     for (const anchor of this.complexEmbeddings) {
-      const score = cos_sim(promptTensor, anchor);
+      const score = this.cosSim!(promptTensor, anchor);
       if (score > maxComplexScore) maxComplexScore = score;
     }
 
     let maxSimpleScore = -1;
     for (const anchor of this.simpleEmbeddings) {
-      const score = cos_sim(promptTensor, anchor);
+      const score = this.cosSim!(promptTensor, anchor);
       if (score > maxSimpleScore) maxSimpleScore = score;
     }
 
