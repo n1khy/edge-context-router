@@ -54,5 +54,11 @@
   "bugs": {
     "url": "https://github.com/n1khy/edge-context-router/issues"
   },
-  "homepage": "https://lunarparadox.com"
+  "homepage": "https://lunarparadox.com",
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ]
 }
