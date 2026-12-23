@@ -1,6 +1,0 @@
-services:
-  edge-context-router:
-    build: .
-    container_name: edge-context-router-dev
-    volumes:
-      - .:/app

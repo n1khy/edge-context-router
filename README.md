@@ -1,143 +1,132 @@
 <div align="center">
 
-<img src="assets/banner.jpg" width="800" alt="Project Banner">
+<img src="assets/banner.jpg" width="800" alt="edge-context-router banner">
 
+# edge-context-router
 
-# 🛣️ edge-context-router
-
-[![Lunar Paradox](https://img.shields.io/badge/Organization-Lunar_Paradox-0a0e1a?style=for-the-badge&logo=probot&logoColor=d7b886)](https://lunarparadox.com)
-
-**Edge-Native Graph Semantic Router & Context Engine**
+**Hybrid edge/cloud LLM routing with a local BFS knowledge graph.**
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-
-*Stop dumping massive, noisy payloads into context windows.*<br>
-*Extract Minimum Viable Context (MVC) locally. Route simple tasks to WebGPU. Route complex reasoning to the Cloud.*
-
-[The Problem](#the-problem-context-collapse--api-costs) · [Architecture](#architecture-hybrid-orchestration) · [API Usage](#api-usage)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg)](https://www.typescriptlang.org/)
 
 </div>
 
 ---
 
-## The Problem: Context Collapse & API Costs
+`edge-context-router` is a small TypeScript library that extracts a token-bounded **Minimum Viable Context (MVC)** from an in-memory graph, classifies prompt complexity (lexical fast path with optional `@xenova/transformers` cosine-similarity warmup), and dispatches the request to a registered `LOCAL` or `CLOUD` provider with automatic failover from local to cloud.
 
-The AI engineering industry is rapidly moving away from basic wrappers towards **Context Engineering**. Two massive anti-patterns exist today:
-
-1. **The RAG Dump:** Fetching 20 vector DB results and dumping 30,000 tokens of noisy context into an LLM. This spikes cloud API costs, increases latency by seconds, and degrades the model's reasoning capabilities (Context Collapse).
-2. **The Local Trap:** Trying to force a compressed, 4-bit quantization local model (like Llama-3 8B on WebGPU) to perform complex multi-step reasoning, resulting in hallucinations and failures.
-
-## The Solution: Hybrid Edge Routing
-
-`edge-context-router` runs entirely in the browser to act as a zero-latency orchestration layer:
-1. **Local Graph MVC:** It evaluates the user's prompt against an in-memory Graph structure, utilizing bounded Breadth-First Search to extract only the **Minimum Viable Context (MVC)**.
-2. **Semantic Routing:** It analyzes the computational complexity of the user's intent.
-3. **Hybrid Execution:**
-   * *Simple Task (Summarize, Extract, Format):* Routed to a free, fast, local WebGPU model (e.g., WebLLM).
-   * *Complex Task (Architect, Synthesize, Code):* Routed to a premium Cloud API (e.g., GPT-4, Claude 3.5 Sonnet) along with the tightly optimized MVC to save tokens.
-
----
-
-## Core Concept
-
-The core routing philosophy is simple:
-1. **Route simple/local queries to cheap local embeddings/models.** Tasks like summarization or basic extraction run on the edge for free.
-2. **Route complex queries to cloud LLMs.** Tasks like deep reasoning, synthesis, or architecture design are routed to powerful cloud models, but only armed with the **Minimum Viable Context (MVC)**.
-
-This dual-tier approach can **save 60-80% of cloud API costs** by keeping routine tasks local and dramatically reducing the token count sent to the cloud.
-
-## Quick Start
-
-You can test the semantic routing and graph extraction immediately using `npx`:
-
-```bash
-# Run a simple query (will route LOCAL)
-npx edge-context-router "summarize this short text"
-
-# Run a complex query (will route CLOUD)
-npx edge-context-router "architect a complex distributed system"
-```
-
-For a full programmatic example, check out [examples/openai-routing.ts](examples/openai-routing.ts).
-
-## Architecture: Hybrid Orchestration
-
-```
-                      [ EDGE GATEWAY ]
-                             │
-                             ▼
-                    [ LOCAL EMBEDDINGS ]
-                    (Local Model & Graph)
-                             │
-                      [ THRESHOLD CHECK ]
-                    (Similarity Threshold)
-                     /                  \
-             SIMPLE /                    \ COMPLEX
-                   /                      \
-            [ LOCAL GPU ]          [ SECURE CLOUD SERVER ]
-```
-
-## Router Configuration
-
-Configure the similarity threshold and backends when initializing the router:
-
-```typescript
-import { EdgeContextRouter } from 'edge-context-router';
-
-const router = new EdgeContextRouter({ 
-  // Fine-tune the semantic boundary between SIMPLE and COMPLEX
-  // Higher = biases towards LOCAL. Lower = biases towards CLOUD.
-  similarityThreshold: 0.1 
-});
-
-// Register your custom provider endpoints
-router.registerLocalProvider(new MyWebLLMProvider('http://localhost:8080/v1'));
-router.registerCloudProvider(new MyOpenAIProvider('https://api.openai.com/v1/chat/completions'));
-```
-
-## Cost Savings Calculator
-
-Estimated cloud API cost reduction based on a typical enterprise workload (1M queries/month):
-
-| Query Type | Distribution | Cloud-Only Cost | Hybrid Edge Cost | Savings |
-|------------|--------------|-----------------|------------------|---------|
-| Simple QA  | 60%          | $1,200          | $0               | 100%    |
-| Complex    | 40%          | $1,600          | $480*            | 70%     |
-| **Total**  | **100%**     | **$2,800**      | **$480**         | **83%** |
-
-*\*Assumes 70% token reduction via MVC extraction before sending to cloud.*
-
----
-
-## API Usage
-
-### 1. Installation
+## Install
 
 ```bash
 npm install edge-context-router
 ```
 
-### 2. Orchestrating a Request
+## Quick Start
 
 ```typescript
-// 1. A simple prompt that can be handled locally for free
-const prompt1 = "What is the error rate mentioned in the document?";
-// The router will extract the MVC for 'doc_1' and route to LOCAL provider
-const answer1 = await router.execute(prompt1, ['doc_1']);
+import {
+  EdgeContextRouter,
+  type LLMProvider,
+  type MinimumViableContext,
+} from 'edge-context-router';
 
-// 2. A complex prompt requiring deep reasoning
-const prompt2 = "Architect a resilient microservice strategy to mitigate the errors seen in the document.";
-// The router detects 'Architect' & 'strategy', routes MVC to CLOUD provider
-const answer2 = await router.execute(prompt2, ['doc_1']);
+const localProvider: LLMProvider = {
+  name: 'LocalWebLLM',
+  type: 'LOCAL',
+  async execute(prompt: string, context: MinimumViableContext) {
+    // Call your local model with context.rawText
+    return `[LOCAL] ${prompt} (${context.tokenCountEstimate} tokens)`;
+  },
+};
+
+const cloudProvider: LLMProvider = {
+  name: 'CloudLLM',
+  type: 'CLOUD',
+  async execute(prompt: string, context: MinimumViableContext) {
+    // Call your cloud LLM API with context.rawText
+    return `[CLOUD] ${prompt} (${context.tokenCountEstimate} tokens)`;
+  },
+};
+
+const router = new EdgeContextRouter({ similarityThreshold: 0.1 });
+router.registerLocalProvider(localProvider);
+router.registerCloudProvider(cloudProvider);
+
+router.getGraph().addNode({
+  id: 'doc_1',
+  type: 'document',
+  content: 'Service A delegates authentication to Service B.',
+});
+
+// Simple prompt -> routed to LOCAL (falls back to CLOUD if LOCAL throws)
+const summary = await router.execute('Summarize this service', ['doc_1']);
+
+// Complex prompt -> routed to CLOUD with extracted MVC
+const design = await router.execute('Architect a failover strategy for this service', ['doc_1']);
 ```
 
----
+See [examples/openai-routing.ts](examples/openai-routing.ts) for a complete runnable example.
+
+## CLI
+
+```bash
+npx edge-context-router "summarize this short text"
+npx edge-context-router "architect a complex distributed system"
+```
+
+The CLI uses mock `LOCAL` and `CLOUD` providers to preview routing decisions and token estimates.
+
+## Exported API
+
+From `src/index.ts`:
+
+### Classes
+
+- **`EdgeContextRouter(config?: RouterConfig)`**
+  - `registerLocalProvider(provider: LLMProvider): void`
+  - `registerCloudProvider(provider: LLMProvider): void`
+  - `getGraph(): LocalKnowledgeGraph`
+  - `execute(prompt: string, entityIds: string[]): Promise<string>` — extracts MVC (default 1500-token budget), evaluates complexity, routes to `LOCAL` or `CLOUD`, and falls back to `CLOUD` if `LOCAL` throws.
+- **`LocalKnowledgeGraph`**
+  - `addNode(node: GraphNode): void`
+  - `addEdge(edge: GraphEdge): void` (stored bidirectionally)
+  - `getNode(id: string): GraphNode | undefined`
+  - `hasNode(id: string): boolean`
+  - `getEdges(id: string): GraphEdge[]`
+  - `getNodeCount(): number`
+  - `getEdgeCount(): number`
+  - `clear(): void`
+  - `extractMVC(seedIds: string[], maxTokenBudget?: number, maxDepth?: number): MinimumViableContext` — BFS traversal bounded by token estimate (`ceil(words * 1.3)`) and depth (`1..10`, default `3`).
+- **`SemanticScorer(config?: { similarityThreshold?: number })`**
+  - `warmup(): Promise<void>` — dynamically imports `@xenova/transformers` and loads quantized `Xenova/all-MiniLM-L6-v2` embeddings; if unavailable, stays in Tier-0 lexical mode.
+  - `evaluate(prompt: string): Promise<RouteDecision>`
+  - `evaluateBatch(prompts: string[]): Promise<RouteDecision[]>`
+- **`Router<T>`** and **`Node<T>`** — trie-based HTTP path router supporting static segments, `:param` captures, `*` wildcards, and `get`/`post`/`put`/`delete`/`find`/`findRoute`.
+
+### Types & Enums
+
+- `GraphNode`, `GraphEdge`, `MinimumViableContext`
+- `TaskComplexity` (`SIMPLE` | `COMPLEX`)
+- `RouteDecision`
+- `LLMProvider`
+- `RouterConfig`
+
+### Errors
+
+- `RouterError`
+- `MissingProviderError`
+- `ContextBudgetExceededError`
+- `InferenceExecutionError`
+
+## Development
+
+```bash
+npm install
+npm test        # Vitest unit tests
+npm run build   # tsup (ESM, CJS, .d.ts)
+npm run typecheck
+```
 
 ## License
 
-This project is licensed under the [Apache-2.0 License](LICENSE).
-
----
-
-*A component of the [Lunar Paradox](https://lunarparadox.com) applied systems & graphics laboratory. Engineered by n1khy.*
+[Apache-2.0](LICENSE)
